@@ -39,7 +39,8 @@ class Config:
     NEO4J_USER = os.environ.get('NEO4J_USER', 'neo4j')
     NEO4J_PASSWORD = os.environ.get('NEO4J_PASSWORD', 'mirofish123')
     GRAPHITI_ENABLED = os.environ.get('GRAPHITI_ENABLED', 'true').lower() == 'true'
-    GRAPHITI_REST_URL = os.environ.get('GRAPHITI_REST_URL', 'http://localhost:8000')
+    GRAPHITI_API_MODE = os.environ.get('GRAPHITI_API_MODE', 'native')  # native | proxy
+    GRAPHITI_REST_URL = os.environ.get('GRAPHITI_REST_URL', 'http://127.0.0.1:5001/api/graphiti')
     GRAPHITI_REST_TIMEOUT = float(os.environ.get('GRAPHITI_REST_TIMEOUT', '15'))
     GRAPHITI_REST_API_KEY = os.environ.get('GRAPHITI_REST_API_KEY')
     

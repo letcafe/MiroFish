@@ -12,6 +12,7 @@ from flask import Response, jsonify, request
 from . import graphiti_bp
 from ..config import Config
 from ..utils.logger import get_logger
+from zep_cloud.graphiti_native_tool import GraphitiNativeError, GraphitiNativeTool
 from zep_cloud.graphiti_rest_tool import GraphitiRestError, GraphitiRestTool
 
 logger = get_logger("mirofish.api.graphiti")
@@ -25,6 +26,19 @@ def _client() -> GraphitiRestTool:
     )
 
 
+def _native_mode() -> bool:
+    return str(getattr(Config, "GRAPHITI_API_MODE", "native")).strip().lower() == "native"
+
+
+def _native_not_supported(endpoint: str):
+    return jsonify({
+        "success": False,
+        "error": f"Endpoint '{endpoint}' is not implemented in native mode yet.",
+        "mode": "native",
+        "hint": "Switch GRAPHITI_API_MODE=proxy to forward this endpoint to external Graphiti REST.",
+    }), 501
+
+
 def _json_payload() -> dict[str, Any]:
     data = request.get_json(silent=True)
     return data if isinstance(data, dict) else {}
@@ -32,13 +46,31 @@ def _json_payload() -> dict[str, Any]:
 
 def _proxy_error(err: Exception, status: int = 502):
     logger.warning("Graphiti proxy failed: %s", err)
-    return jsonify({"success": False, "error": str(err)}), status
+    native_hint = "Ensure graphiti_core is installed in backend env (e.g. `uv add graphiti-core`)."
+    proxy_hint = "Ensure Graphiti service is running and reachable from backend."
+    return jsonify({
+        "success": False,
+        "error": str(err),
+        "graphiti_mode": "native" if _native_mode() else "proxy",
+        "graphiti_rest_url": Config.GRAPHITI_REST_URL,
+        "hint": native_hint if _native_mode() else proxy_hint,
+    }), status
 
 
 @graphiti_bp.route("/healthcheck", methods=["GET"])
 def graphiti_healthcheck():
     try:
+        if _native_mode():
+            return jsonify(
+                GraphitiNativeTool.healthcheck(
+                    neo4j_uri=Config.NEO4J_URI,
+                    neo4j_user=Config.NEO4J_USER,
+                    neo4j_password=Config.NEO4J_PASSWORD,
+                )
+            )
         return jsonify(_client().healthcheck())
+    except GraphitiNativeError as e:
+        return _proxy_error(e, status=503)
     except Exception as e:
         return _proxy_error(e)
 
@@ -53,7 +85,19 @@ def graphiti_messages():
             return jsonify({"success": False, "error": "group_id is required"}), 400
         if not isinstance(messages, list):
             return jsonify({"success": False, "error": "messages must be an array"}), 400
+        if _native_mode():
+            return jsonify(
+                GraphitiNativeTool.add_messages(
+                    neo4j_uri=Config.NEO4J_URI,
+                    neo4j_user=Config.NEO4J_USER,
+                    neo4j_password=Config.NEO4J_PASSWORD,
+                    group_id=group_id,
+                    messages=messages,
+                )
+            )
         return jsonify(_client().add_messages(group_id=group_id, messages=messages))
+    except GraphitiNativeError as e:
+        return _proxy_error(e, status=503)
     except Exception as e:
         return _proxy_error(e)
 
@@ -61,6 +105,8 @@ def graphiti_messages():
 @graphiti_bp.route("/search", methods=["POST"])
 def graphiti_search():
     try:
+        if _native_mode():
+            return _native_not_supported("/search")
         return jsonify(_client().search(_json_payload()))
     except Exception as e:
         return _proxy_error(e)
@@ -69,6 +115,8 @@ def graphiti_search():
 @graphiti_bp.route("/clear", methods=["POST"])
 def graphiti_clear():
     try:
+        if _native_mode():
+            return _native_not_supported("/clear")
         return jsonify(_client().clear(_json_payload()))
     except Exception as e:
         return _proxy_error(e)
@@ -77,6 +125,8 @@ def graphiti_clear():
 @graphiti_bp.route("/entity-node", methods=["POST"])
 def graphiti_entity_node():
     try:
+        if _native_mode():
+            return _native_not_supported("/entity-node")
         return jsonify(_client().add_entity_node(_json_payload()))
     except Exception as e:
         return _proxy_error(e)
@@ -85,6 +135,8 @@ def graphiti_entity_node():
 @graphiti_bp.route("/entity-edge/<edge_uuid>", methods=["GET"])
 def graphiti_get_entity_edge(edge_uuid: str):
     try:
+        if _native_mode():
+            return _native_not_supported("/entity-edge/{edge_uuid}")
         return jsonify(_client().get_entity_edge(edge_uuid=edge_uuid))
     except Exception as e:
         return _proxy_error(e)
@@ -93,6 +145,8 @@ def graphiti_get_entity_edge(edge_uuid: str):
 @graphiti_bp.route("/entity-edge/<edge_uuid>", methods=["DELETE"])
 def graphiti_delete_entity_edge(edge_uuid: str):
     try:
+        if _native_mode():
+            return _native_not_supported("/entity-edge/{edge_uuid}")
         return jsonify(_client().delete_entity_edge(edge_uuid=edge_uuid))
     except GraphitiRestError as e:
         return _proxy_error(e)
@@ -103,6 +157,8 @@ def graphiti_delete_entity_edge(edge_uuid: str):
 @graphiti_bp.route("/episodes/<group_id>", methods=["GET"])
 def graphiti_get_episodes(group_id: str):
     try:
+        if _native_mode():
+            return _native_not_supported("/episodes/{group_id}")
         last_n = request.args.get("last_n", default=10, type=int)
         return jsonify(_client().get_episodes(group_id=group_id, last_n=last_n))
     except Exception as e:
@@ -112,6 +168,8 @@ def graphiti_get_episodes(group_id: str):
 @graphiti_bp.route("/episode/<episode_uuid>", methods=["GET"])
 def graphiti_get_episode(episode_uuid: str):
     try:
+        if _native_mode():
+            return _native_not_supported("/episode/{episode_uuid}")
         return jsonify(_client().get_episode(episode_uuid=episode_uuid))
     except Exception as e:
         return _proxy_error(e)
@@ -120,6 +178,8 @@ def graphiti_get_episode(episode_uuid: str):
 @graphiti_bp.route("/get-memory/<group_id>", methods=["GET"])
 def graphiti_get_memory(group_id: str):
     try:
+        if _native_mode():
+            return _native_not_supported("/get-memory/{group_id}")
         return jsonify(_client().get_memory(group_id=group_id))
     except Exception as e:
         return _proxy_error(e)
@@ -131,6 +191,8 @@ def graphiti_proxy_any(subpath: str):
     Generic proxy for unwrapped Graphiti endpoints.
     """
     try:
+        if _native_mode():
+            return _native_not_supported("/proxy/{subpath}")
         method = request.method.upper()
         params = request.args.to_dict(flat=True)
         payload = request.get_json(silent=True) if method in ("POST", "PUT", "PATCH", "DELETE") else None
@@ -155,8 +217,9 @@ def graphiti_openapi():
             "title": "MiroFish Graphiti REST Proxy API",
             "version": "1.0.0",
             "description": (
-                "Proxy layer for Graphiti APIs. "
-                "Configured target is GRAPHITI_REST_URL."
+                "Graphiti API facade. "
+                "native mode: in-process graphiti_core wrapper; "
+                "proxy mode: forward to GRAPHITI_REST_URL."
             ),
         },
         "servers": [{"url": base}],

@@ -183,11 +183,10 @@ class _GraphitiMirror:
             return
 
         try:
-            base_url = os.environ.get("GRAPHITI_REST_URL", "http://localhost:8000").strip()
+            base_url = os.environ.get("GRAPHITI_REST_URL", "http://127.0.0.1:5001/api/graphiti").strip()
             timeout = float(os.environ.get("GRAPHITI_REST_TIMEOUT", "15"))
             api_key = os.environ.get("GRAPHITI_REST_API_KEY", "").strip() or None
             tool = GraphitiRestTool(base_url=base_url, timeout=timeout, api_key=api_key)
-            tool.healthcheck()
             self._graphiti_http = tool
             logger.info("Graphiti REST mirror initialized: %s", base_url)
         except Exception as e:  # pragma: no cover - runtime dependent
