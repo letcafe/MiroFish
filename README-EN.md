@@ -127,6 +127,8 @@ NEO4J_URI=bolt://localhost:7687
 NEO4J_USER=neo4j
 NEO4J_PASSWORD=mirofish123
 GRAPHITI_ENABLED=true
+GRAPHITI_REST_URL=http://localhost:8000
+GRAPHITI_REST_TIMEOUT=15
 ```
 
 #### 2. Install Dependencies
@@ -187,6 +189,10 @@ Reads `.env` from root directory by default, maps:
 - `3000` (frontend)
 - `5001` (backend)
 - `7474/7687` (Neo4j)
+
+Graphiti HTTP REST proxy and Swagger:
+- `GET /api/graphiti/docs` (Swagger UI)
+- `GET /api/graphiti/openapi.json` (OpenAPI)
 
 ## 📬 Join the Conversation
 

@@ -32,6 +32,9 @@ services:
       NEO4J_USER: ${NEO4J_USER:-neo4j}
       NEO4J_PASSWORD: ${NEO4J_PASSWORD:-mirofish123}
       GRAPHITI_ENABLED: ${GRAPHITI_ENABLED:-true}
+      GRAPHITI_REST_URL: ${GRAPHITI_REST_URL_DOCKER:-http://host.docker.internal:8000}
+      GRAPHITI_REST_TIMEOUT: ${GRAPHITI_REST_TIMEOUT:-15}
+      GRAPHITI_REST_API_KEY: ${GRAPHITI_REST_API_KEY:-}
     depends_on:
       neo4j:
         condition: service_healthy

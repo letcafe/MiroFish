@@ -127,6 +127,8 @@ NEO4J_URI=bolt://localhost:7687
 NEO4J_USER=neo4j
 NEO4J_PASSWORD=mirofish123
 GRAPHITI_ENABLED=true
+GRAPHITI_REST_URL=http://localhost:8000
+GRAPHITI_REST_TIMEOUT=15
 ```
 
 #### 2. 安装依赖
@@ -187,6 +189,10 @@ docker compose up -d --build
 - `3000`（前端）
 - `5001`（后端）
 - `7474/7687`（Neo4j）
+
+Graphiti HTTP REST 代理与 Swagger：
+- `GET /api/graphiti/docs`（Swagger UI）
+- `GET /api/graphiti/openapi.json`（OpenAPI）
 
 ## 📬 更多交流
 
