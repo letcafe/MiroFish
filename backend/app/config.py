@@ -39,6 +39,9 @@ class Config:
     NEO4J_USER = os.environ.get('NEO4J_USER', 'neo4j')
     NEO4J_PASSWORD = os.environ.get('NEO4J_PASSWORD', 'mirofish123')
     GRAPHITI_ENABLED = os.environ.get('GRAPHITI_ENABLED', 'true').lower() == 'true'
+    GRAPHITI_REST_URL = os.environ.get('GRAPHITI_REST_URL', 'http://localhost:8000')
+    GRAPHITI_REST_TIMEOUT = float(os.environ.get('GRAPHITI_REST_TIMEOUT', '15'))
+    GRAPHITI_REST_API_KEY = os.environ.get('GRAPHITI_REST_API_KEY')
     
     # 文件上传配置
     MAX_CONTENT_LENGTH = 50 * 1024 * 1024  # 50MB

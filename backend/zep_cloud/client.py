@@ -7,7 +7,6 @@ switching storage/lookup to local Neo4j.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import os
@@ -21,6 +20,7 @@ from typing import Any, Optional
 from neo4j import GraphDatabase
 
 from . import EpisodeData, InternalServerError
+from .graphiti_rest_tool import GraphitiRestError, GraphitiRestTool
 
 try:
     from openai import OpenAI
@@ -95,16 +95,6 @@ def _score_text(query: str, text: str) -> int:
         if token in t:
             score += 10
     return score
-
-
-def _run_coro_safely(coro):
-    """Run coroutine from sync context; skip when loop already running."""
-    try:
-        asyncio.get_running_loop()
-        # Flask sync workers generally do not have a running loop.
-        return None
-    except RuntimeError:
-        return asyncio.run(coro)
 
 
 def _humanize_ingest_error(err: Exception) -> str:
@@ -185,44 +175,42 @@ class _GraphitiMirror:
     """Best-effort Graphiti side-write. Failures never block core flow."""
 
     def __init__(self, neo4j_uri: str, neo4j_user: str, neo4j_password: str):
-        self._graphiti = None
-        self._episode_type_text = None
+        del neo4j_uri, neo4j_user, neo4j_password
+        self._graphiti_http: Optional[GraphitiRestTool] = None
         enabled = os.environ.get('GRAPHITI_ENABLED', 'true').lower() == 'true'
         if not enabled:
             logger.info("Graphiti mirror disabled by GRAPHITI_ENABLED=false")
             return
 
         try:
-            from graphiti_core import Graphiti  # type: ignore
-            from graphiti_core.nodes import EpisodeType  # type: ignore
-        except Exception as e:  # pragma: no cover - depends on environment
-            logger.warning(f"Graphiti import failed, fallback to Neo4j-only mode: {e}")
-            return
+            base_url = os.environ.get("GRAPHITI_REST_URL", "http://localhost:8000").strip()
+            timeout = float(os.environ.get("GRAPHITI_REST_TIMEOUT", "15"))
+            api_key = os.environ.get("GRAPHITI_REST_API_KEY", "").strip() or None
 
-        try:
-            self._graphiti = Graphiti(neo4j_uri, neo4j_user, neo4j_password)
-            # Prefer text source enum when available.
-            self._episode_type_text = getattr(EpisodeType, 'text', None) or getattr(EpisodeType, 'message', None)
-            _run_coro_safely(self._graphiti.build_indices_and_constraints())
-            logger.info("Graphiti mirror initialized")
+            tool = GraphitiRestTool(base_url=base_url, timeout=timeout, api_key=api_key)
+            tool.healthcheck()
+            self._graphiti_http = tool
+            logger.info("Graphiti REST mirror initialized: %s", base_url)
         except Exception as e:  # pragma: no cover - runtime dependent
-            logger.warning(f"Graphiti init failed, continuing in Neo4j-only mode: {e}")
-            self._graphiti = None
-            self._episode_type_text = None
+            logger.warning(f"Graphiti REST init failed, continuing in Neo4j-only mode: {e}")
+            self._graphiti_http = None
 
     def add_episode(self, graph_id: str, episode_uuid: str, text: str):
-        if not self._graphiti or not self._episode_type_text:
+        if not self._graphiti_http:
             return
         try:
-            _run_coro_safely(
-                self._graphiti.add_episode(
-                    name=f"{graph_id}:{episode_uuid}",
-                    episode_body=_clean_text(text, 20000),
-                    source_description=f"MiroFish graph {graph_id}",
-                    reference_time=datetime.now(timezone.utc),
-                    source=self._episode_type_text,
-                )
+            self._graphiti_http.add_text_episode(
+                group_id=graph_id,
+                episode_uuid=episode_uuid,
+                text=_clean_text(text, 20000),
+                name=f"{graph_id}:{episode_uuid}",
+                source_description=f"MiroFish graph {graph_id}",
+                role="mirofish",
+                role_type="user",
+                timestamp=datetime.now(timezone.utc).isoformat(),
             )
+        except GraphitiRestError as e:  # pragma: no cover - best effort
+            logger.debug(f"Graphiti episode mirror skipped: {e}")
         except Exception as e:  # pragma: no cover - best effort
             logger.debug(f"Graphiti episode mirror skipped: {e}")
 
